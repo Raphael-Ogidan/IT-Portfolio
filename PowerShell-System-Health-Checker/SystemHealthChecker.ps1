@@ -122,63 +122,115 @@ $stoppedServices | Select-Object -First 10 Name, DisplayName, Status |
     Format-Table -AutoSize
 
 Write-Host ""
+
 # ==========================================
-# 5. NETWORK CONFIGURATION
+# NETWORK CONFIGURATION AND HEALTH CHECKS
 # ==========================================
 
-Write-Host "NETWORK CONFIGURATION" -ForegroundColor Green
+Write-Host "`nNETWORK CONFIGURATION" -ForegroundColor Green
 
 $networkAdapters = Get-NetIPConfiguration |
     Where-Object { $_.NetAdapter.Status -eq "Up" }
 
-foreach ($adapter in $networkAdapters) {
+if (-not $networkAdapters) {
 
-    Write-Host "Interface: $($adapter.InterfaceAlias)"
-    Write-Host "IPv4 Address: $($adapter.IPv4Address.IPAddress)"
-    Write-Host "Default Gateway: $($adapter.IPv4DefaultGateway.NextHop)"
-    Write-Host ""
-}
-if (-not $adapter.IPv4DefaultGateway) {
-    Write-Host "WARNING: No default gateway detected!" -ForegroundColor Yellow
+    Write-Host "No active network adapters found." -ForegroundColor Red
+
 }
 else {
-    Write-Host "Gateway Status: Detected" -ForegroundColor Green
+
+    foreach ($adapter in $networkAdapters) {
+
+        Write-Host "----------------------------------"
+        Write-Host "Interface: $($adapter.InterfaceAlias)"
+        Write-Host "IPv4 Address: $($adapter.IPv4Address.IPAddress)"
+        Write-Host "Default Gateway: $($adapter.IPv4DefaultGateway.NextHop)"
+
+        # Test default gateway connectivity
+        if ($adapter.IPv4DefaultGateway) {
+
+            $gateway = $adapter.IPv4DefaultGateway.NextHop
+
+            $gatewayTest = Test-Connection `
+                -ComputerName $gateway `
+                -Count 2 `
+                -Quiet `
+                -ErrorAction SilentlyContinue
+
+            if ($gatewayTest) {
+
+                Write-Host "[PASS] Gateway reachable: $gateway" -ForegroundColor Green
+
+            }
+            else {
+
+                Write-Host "[FAIL] Gateway unreachable: $gateway" -ForegroundColor Red
+
+            }
+
+        }
+        else {
+
+            Write-Host "[WARNING] No default gateway detected." -ForegroundColor Yellow
+
+        }
+
+        Write-Host ""
+    }
 }
 
-if (-not $networkAdapters) {
-    Write-Host "No active network adapters found." -ForegroundColor Red
-}
 # ==========================================
 # INTERNET CONNECTIVITY TEST
 # ==========================================
 
-Write-Host "`nINTERNET CONNECTIVITY CHECK" -ForegroundColor Cyan
+Write-Host "INTERNET CONNECTIVITY" -ForegroundColor Green
 
-$internetTest = Test-Connection -ComputerName 8.8.8.8 -Count 2 -Quiet
+$internetTest = Test-NetConnection `
+    -ComputerName "8.8.8.8" `
+    -Port 53 `
+    -InformationLevel Quiet `
+    -WarningAction SilentlyContinue
 
 if ($internetTest) {
-    Write-Host "Internet Status: Connected" -ForegroundColor Green
+
+    Write-Host "[PASS] Internet TCP connectivity confirmed." -ForegroundColor Green
+
 }
 else {
-    Write-Host "Internet Status: Not Connected" -ForegroundColor Red
+
+    Write-Host "[FAIL] Internet TCP connectivity failed." -ForegroundColor Red
+
 }
+
+
 # ==========================================
 # DNS RESOLUTION TEST
 # ==========================================
 
-Write-Host "`nDNS RESOLUTION CHECK" -ForegroundColor Cyan
-$dnsTest = $false
-try {
-    $dnsTest = Resolve-DnsName -Name "google.com" -ErrorAction Stop
+Write-Host "`nDNS RESOLUTION TEST" -ForegroundColor Green
 
-    if ($dnsTest) {
-        Write-Host "DNS Status: Working" -ForegroundColor Green
-        Write-Host "Resolved Domain: google.com"
+$dnsTest = $false
+
+try {
+
+    $dnsResult = Resolve-DnsName "google.com" -ErrorAction Stop
+
+    if ($dnsResult) {
+        $dnsTest = $true
     }
+
+    Write-Host "[PASS] DNS resolution successful." -ForegroundColor Green
+
 }
 catch {
-    Write-Host "DNS Status: Failed" -ForegroundColor Red
+
+    $dnsTest = $false
+
+    Write-Host "[FAIL] DNS resolution unsuccessful." -ForegroundColor Red
+    Write-Host "DNS Error: $($_.Exception.Message)" -ForegroundColor Yellow
+
 }
+
 # ==========================================
 # 8. SYSTEM HEALTH CHECK SUMMARY
 # ==========================================
