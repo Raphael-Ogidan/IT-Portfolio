@@ -1,0 +1,5 @@
+# PowerShell backup files
+*.bak
+
+# Generated system health reports
+SystemHealthReport_*.txt
