@@ -1,0 +1,14 @@
+# PowerShell backup files
+*_Backup.ps1
+*.bak
+
+# Generated account audit reports
+Reports/*.txt
+
+# Temporary files
+*.tmp
+*.log
+
+# Operating system files
+Thumbs.db
+Desktop.ini
